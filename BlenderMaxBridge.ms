@@ -1,6 +1,6 @@
 -- ============================================================
 --  Blender <-> 3Ds Max Bridge Advanced  (3ds Max script)
---  Version 3.0.1
+--  Version 3.0
 --
 --  Created by Claude (Anthropic)
 --  under the leadership of Kruglov Iurii
@@ -8,9 +8,9 @@
 -- ============================================================
 --
 --  One script for both directions, together with the Blender add-on
---  blender_max_bridge.py 3.0 (3.0.1 changed only this script). Both
---  apps use one bridge folder (default %LOCALAPPDATA%\BlenderMaxBridge;
---  set the same folder in the Blender add-on preferences).
+--  blender_max_bridge.py 3.0. Both apps use one bridge folder (default
+--  %LOCALAPPDATA%\BlenderMaxBridge; set the same folder in the Blender
+--  add-on preferences).
 --
 --  Blender -> 3ds Max (receive; was BlenderMaxBridge.ms 2.5.1):
 --    "Start listening" polls the bridge folder. "Send to 3ds Max" in
@@ -82,7 +82,7 @@ try (destroyDialog MaxToBlenderRollout) catch ()
 -- ============================================================
 
 struct BlenderMaxBridgeStruct (
-	bridgeVersion = "3.0.1",
+	bridgeVersion = "3.0",
 	bridgeDir = "",
 	unitsMode = "ask",          -- scene not in centimeters: "ask", "cm" (switch to cm) or "keep" (keep its units)
 	unitsAnswer = undefined,    -- the answer given this session (#switch / #keep), for unitsAnswerKey
@@ -1024,71 +1024,14 @@ struct BlenderMaxBridgeStruct (
 		#(dummies, boneW)
 	),
 
-	-- Skin weights of one mesh (weights: Blender's [bone index, weight, ...] per vertex).
-	-- useNode: skinOps with node: (3ds Max 2019.2 and later), so the Skin need not be
-	-- the modifier shown in the Modify panel.
-	fn skinWeightsPass sk nd weights ids staticId n useNode = (
-		for vi = 1 to n do (
-			local w = weights[vi]
-			local bIds = #()
-			local bWs = #()
-			if w.count == 0 then (
-				append bIds ids[staticId]
-				append bWs 1.0
-			) else (
-				local k = 1
-				while k < w.count do (
-					append bIds ids[(w[k] as integer) + 1]
-					append bWs w[k + 1]
-					k += 2
-				)
-			)
-			if useNode then (skinOps.ReplaceVertexWeights sk vi bIds bWs node:nd)
-			else (skinOps.ReplaceVertexWeights sk vi bIds bWs)
-		)
-	),
-
-	-- Vertices whose Skin weights differ from Blender's (bone by bone, 1e-4).
-	fn skinWeightsCheck sk nd weights ids staticId n useNode = (
-		local bad = 0
-		for vi = 1 to n do (
-			local w = weights[vi]
-			local want = Dictionary #integer
-			if w.count == 0 then (want[ids[staticId]] = 1.0) else (
-				local k = 1
-				while k < w.count do (
-					local wb = ids[(w[k] as integer) + 1]
-					want[wb] = (dget want wb 0.0) + w[k + 1]
-					k += 2
-				)
-			)
-			local got = Dictionary #integer
-			local cnt = if useNode then (skinOps.GetVertexWeightCount sk vi node:nd) else (skinOps.GetVertexWeightCount sk vi)
-			for j = 1 to cnt do (
-				local gb = if useNode then (skinOps.GetVertexWeightBoneID sk vi j node:nd) else (skinOps.GetVertexWeightBoneID sk vi j)
-				local gw = if useNode then (skinOps.GetVertexWeight sk vi j node:nd) else (skinOps.GetVertexWeight sk vi j)
-				got[gb] = (dget got gb 0.0) + gw
-			)
-			local same = true
-			for b in want.keys while same do (
-				if (abs ((dget got b 0.0) - want[b])) > 1e-4 do same = false
-			)
-			for b in got.keys while same do (
-				if (abs (got[b] - (dget want b 0.0))) > 1e-4 do same = false
-			)
-			if not same do bad += 1
-		)
-		bad
-	),
-
 	-- Skin modifiers bound to the dummies in their bind pose.
-	-- skinOps needs the Skin modifier shown in the Modify panel to set it up; the
-	-- weights (3.0.1) go in from the Create panel with node: and scene redraw off.
+	-- skinOps needs the Skin modifier shown in the Modify panel.
 	fn applySkins root dummies lookup U = (
 		local skins = root["skins"]
 		local made = 0
 		if skins != undefined and skins.count > 0 do (
 			try (cui.commandPanelOpen = true) catch ()
+			max modify mode
 			for mn in skins.keys do (
 				local srec = skins[mn]
 				local nd = findNode mn lookup
@@ -1115,11 +1058,9 @@ struct BlenderMaxBridgeStruct (
 						staticId = bnodes.count
 						dummies[sd.name] = sd
 					)
-					local tS0 = timeStamp()
 					local sk = Skin()
 					addModifier nd sk
 					select nd
-					max modify mode
 					modPanel.setCurrentObject sk
 					for i = 1 to bnodes.count do skinOps.addBone sk bnodes[i] (if i == bnodes.count then 1 else 0)
 					classOf nd
@@ -1142,48 +1083,24 @@ struct BlenderMaxBridgeStruct (
 						ids[i] = if found > 0 then found else i
 					)
 					local n = amin nv weights.count
-					-- Weights (3.0.1): from the Create panel with node: and scene redraw off, so
-					-- 3ds Max need not update the Modify panel and the viewports after every
-					-- vertex. Read back and compared with Blender's; if that fails or differs,
-					-- the 3.0 way (Modify panel).
-					local tS1 = timeStamp()
-					local how = "node:"
-					local passOk = false
-					local passErr = ""
-					try (setCommandPanelTaskMode #create) catch ()
-					disableSceneRedraw()
-					try (
-						skinWeightsPass sk nd weights ids staticId n true
-						passOk = true
-					) catch (passErr = getCurrentException())
-					enableSceneRedraw()
-					local bad = -1
-					if passOk do (
-						bad = try (skinWeightsCheck sk nd weights ids staticId n true) catch (-1)
-						if bad < 0 do (
-							max modify mode
-							modPanel.setCurrentObject sk
-							bad = try (skinWeightsCheck sk nd weights ids staticId n false) catch (-1)
+					for vi = 1 to n do (
+						local w = weights[vi]
+						if w.count == 0 then skinOps.ReplaceVertexWeights sk vi ids[staticId] 1.0
+						else (
+							local bIds = #()
+							local bWs = #()
+							local k = 1
+							while k < w.count do (
+								append bIds ids[(w[k] as integer) + 1]
+								append bWs w[k + 1]
+								k += 2
+							)
+							skinOps.ReplaceVertexWeights sk vi bIds bWs
 						)
-					)
-					if bad != 0 do (
-						if not passOk then logLine ("Skin " + mn + ": weights with node: failed (" + passErr + "); setting them in the Modify panel")
-						else if bad > 0 then logLine ("Skin " + mn + ": " + (bad as string) + " vertices differ after setting the weights with node:; setting them in the Modify panel")
-						else logLine ("Skin " + mn + ": weights set with node: could not be read back; setting them in the Modify panel")
-						how = "Modify panel"
-						max modify mode
-						modPanel.setCurrentObject sk
-						skinWeightsPass sk nd weights ids staticId n false
-						bad = try (skinWeightsCheck sk nd weights ids staticId n false) catch (-1)
-						if bad > 0 do warn (mn + ": " + (bad as string) + " Skin vertices differ from Blender's weights.")
 					)
 					-- Blender's Preserve Volume is dual quaternion skinning (2.4: set either way)
 					try (sk.enableDQ = ((dget srec "dq" false) == true)) catch ()
 					made += 1
-					local tS2 = timeStamp()
-					logLine ("Skin " + mn + ": " + (n as string) + " vertices, " + (bnodes.count as string) + " bones; set-up " + \
-						(((tS1 - tS0) / 1000.0) as string) + " s, weights " + (((tS2 - tS1) / 1000.0) as string) + " s (" + how + \
-						(if bad == 0 then ", checked" else if bad < 0 then ", not checked" else "") + ")")
 				)
 			)
 			max create mode
@@ -1726,28 +1643,11 @@ struct BlenderMaxBridgeStruct (
 				)
 			)
 			sliderTime = 0f
-			-- step times for the Listener (3.0.1)
-			local tU0 = timeStamp()
-			local tU1 = tU0
-			local tR1 = tU0
-			local tF1 = tU0
-			local tS1 = tU0
-			local tD1 = tU0
-			local nOld = 0
 			-- scene units (2.5): centimeters, or what the user chose for this scene
 			local cancelMsg = ""
 			local uDec = if fbxPath != "" then (unitsDecision()) else #keep
 			if uDec == #cancel do cancelMsg = "Not imported: the scene units question was cancelled."
 			if uDec == #switch do switchToCentimeters()
-			tU1 = timeStamp()
-			tR1 = tU1
-			tF1 = tU1
-			tS1 = tU1
-			tD1 = tU1
-			-- Nothing selected and Create panel before the Replace renames and the FBX
-			-- import too (3.0.1): no Modify panel update for each node.
-			clearSelection()
-			try (setCommandPanelTaskMode #create) catch ()
 			local deleted = 0
 			local lookup = undefined
 			local newNodes = #()
@@ -1778,27 +1678,21 @@ struct BlenderMaxBridgeStruct (
 						o.name = o.name + "__BlenderBridgeOld"
 					)
 				)
-				nOld = oldNodes.count
-				tR1 = timeStamp()
 				-- any error here still gives the renamed objects their names back
 				local r = #(false, #())
 				try (r = importFBXInCentimeters fbxPath) catch (warn ("FBX import error: " + (getCurrentException())))
 				fbxOk = r[1]
 				newNodes = r[2]
-				tF1 = timeStamp()
 				if fbxOk then (
 					-- not in centimeters: the new objects (centimeter numbers) to the scene units
 					try (rescaleImported newNodes (cmToSystem())) catch (warn ("Rescaling to the scene units failed: " + (getCurrentException())))
-					tS1 = timeStamp()
 					local doomed = for o in oldNodes where (isValidNode o) collect o
 					deleted = doomed.count
 					if doomed.count > 0 do delete doomed
 				) else (
-					tS1 = timeStamp()
 					for i = 1 to oldNodes.count where (isValidNode oldNodes[i]) do oldNodes[i].name = oldNames[i]
 				)
 				lookup = buildLookup newNodes
-				tD1 = timeStamp()
 			) else (
 				lookup = buildLookup (objects as array)
 			)
@@ -1823,8 +1717,6 @@ struct BlenderMaxBridgeStruct (
 				try (setCommandPanelTaskMode #create) catch ()
 				local U = resolveUnitFactor root lookup (fbxPath != "")
 				if fbxPath != "" do checkMeshSizes root lookup U
-				local tB0 = timeStamp()
-				local tB1 = tB0
 				disableSceneRedraw()
 				try (
 					with undo off (
@@ -1834,7 +1726,6 @@ struct BlenderMaxBridgeStruct (
 								dummies = rig[1]
 								boneW = rig[2]
 							)
-							tB1 = timeStamp()
 							res = applyData root lookup U boneW
 						)
 					)
@@ -1843,8 +1734,6 @@ struct BlenderMaxBridgeStruct (
 				)
 				enableSceneRedraw()
 				local t3 = timeStamp()
-				local tC0 = t3
-				local tC1 = t3
 				-- Skin (bind pose = dummies as created), then the dummy animation.
 				if applyErr == "" and doRigs do (
 					try (
@@ -1853,7 +1742,6 @@ struct BlenderMaxBridgeStruct (
 								nSkins = applySkins root dummies lookup U
 							)
 						)
-						tC0 = timeStamp()
 						clearSelection()
 						disableSceneRedraw()
 						with undo off (
@@ -1863,7 +1751,6 @@ struct BlenderMaxBridgeStruct (
 							)
 						)
 						enableSceneRedraw()
-						tC1 = timeStamp()
 					) catch (
 						enableSceneRedraw()
 						applyErr = "bones/skin: " + (getCurrentException())
@@ -1897,16 +1784,7 @@ struct BlenderMaxBridgeStruct (
 					logLine ("  read+parse JSON " + (((t1 - t0) / 1000.0) as string) + " s, FBX " + \
 						(((t2 - t1) / 1000.0) as string) + " s, apply " + (((t3 - t2) / 1000.0) as string) + \
 						" s, bones/skin " + (((t4 - t3) / 1000.0) as string) + " s")
-					-- 3.0.1: each step on its own
-					logLine ("  FBX: units " + (((tU1 - tU0) / 1000.0) as string) + " s, replace (rename " + (nOld as string) + \
-						" old) " + (((tR1 - tU1) / 1000.0) as string) + " s, FBX import (" + (newNodes.count as string) + " nodes) " + \
-						(((tF1 - tR1) / 1000.0) as string) + " s, rescale " + (((tS1 - tF1) / 1000.0) as string) + \
-						" s, delete old " + (((tD1 - tS1) / 1000.0) as string) + " s")
-					logLine ("  apply: unit factor + size check " + (((tB0 - t2) / 1000.0) as string) + " s, bone dummies " + \
-						(((tB1 - tB0) / 1000.0) as string) + " s, objects " + (((t3 - tB1) / 1000.0) as string) + " s")
-					logLine ("  apply objects: " + res[3])
-					logLine ("  bones/skin: Skin " + (((tC0 - t3) / 1000.0) as string) + " s, dummy keys + layers " + \
-						(((tC1 - tC0) / 1000.0) as string) + " s, select + redraw " + (((t4 - tC1) / 1000.0) as string) + " s")
+					logLine ("  apply: " + res[3])
 					#(true, msg, res[1])
 				)
 			)
@@ -2132,7 +2010,7 @@ fn BlenderMaxBridge_onTick sender evt = (
 -- ============================================================
 
 struct MaxToBlenderStruct (
-	toolVersion = "3.0.1",
+	toolVersion = "3.0",
 	formatVersion = 3,
 
 	-- options (the dialog sets them)
