@@ -5,11 +5,9 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 ![Blender 3.6–5.2](https://img.shields.io/badge/Blender-3.6--5.2-orange)
 ![3ds Max 2022–2026](https://img.shields.io/badge/3ds%20Max-2022--2026-blue)
-![Version 3.0](https://img.shields.io/badge/version-3.0-informational)
+![Version 3.0.1](https://img.shields.io/badge/version-3.0.1-informational)
 
 [![Video demo](https://img.youtube.com/vi/JLfaM6lJrOw/hqdefault.jpg)](https://www.youtube.com/watch?v=JLfaM6lJrOw)
-
-
 
 It unites the two one-way tools: **Blender → 3ds Max Bridge 2.5.1** ([BlenderTo3DsMax](https://github.com/IuriiKruglov/BlenderTo3DsMax)) and **3ds Max → Blender Bridge 0.9**. Everything both of them do is in it, plus a **Reset** button on both sides.
 
@@ -19,11 +17,13 @@ Created by Claude (Anthropic) under the leadership of Kruglov Iurii.
 
 | Part | File | Runs in |
 |---|---|---|
-| Blender add-on (both directions) | [`blender_max_bridge.py`](blender_max_bridge.py) | Blender 3.6 LTS – 5.2 |
-| 3ds Max script (both directions) | [`BlenderMaxBridge.ms`](BlenderMaxBridge.ms) | 3ds Max 2022 – 2026 (*Send to Blender*: 2024 – 2026) |
-| Scene scan (diagnostics, optional) | [`tools/MaxSceneScan.ms`](tools/MaxSceneScan.ms) | 3ds Max 2024 – 2026 |
+| Blender add-on (both directions) | [`blender_max_bridge.py`](https://github.com/IuriiKruglov/Blender-3DsMax-Bridge-Advanced/releases/latest/download/blender_max_bridge.py) | Blender 3.6 LTS – 5.2 |
+| 3ds Max script (both directions) | [`BlenderMaxBridge.ms`](https://github.com/IuriiKruglov/Blender-3DsMax-Bridge-Advanced/releases/latest/download/BlenderMaxBridge.ms) | 3ds Max 2022 – 2026 (*Send to Blender*: 2024 – 2026) |
+| Scene scan (diagnostics, optional) | [`MaxSceneScan.ms`](https://github.com/IuriiKruglov/Blender-3DsMax-Bridge-Advanced/releases/latest/download/MaxSceneScan.ms) | 3ds Max 2024 – 2026 |
 
-Download them from the latest release (*Releases* on the repository page, under *Assets*), or open each file above and press **Download raw file** (the download icon above the code). Then follow [Installation](#installation).
+Click a file name to download it from the [latest release](https://github.com/IuriiKruglov/Blender-3DsMax-Bridge-Advanced/releases/latest), which also has a zip with all files and this README. Then follow [Installation](#installation).
+
+Don't use *Save link as…* on the files in the repository's file list: that saves GitHub's web page for the file, not the file itself, and 3ds Max then stops with *Syntax error: at <*. If GitHub refuses a download (in Chrome: *Unknown server error*), sign in to GitHub and try again: GitHub limits some downloads for visitors who aren't signed in.
 
 The add-on and the script are also on [Gumroad](https://tricky3d.gumroad.com/l/Blender-3DsMax-Bridge-Advanced).
 
@@ -330,9 +330,16 @@ One window, *Blender <-> 3Ds Max Bridge Advanced 3.0*, with three parts.
 All messages go to the MAXScript Listener with the prefix `[Blender->Max Bridge]`. A successful import ends with a timing summary like this one:
 
 ```
+[Blender->Max Bridge] Skin <mesh>: <n> vertices, <b> bones; set-up <t> s, weights <t> s (node:, checked)
 [Blender->Max Bridge] Done: <objects> objects (<animated> animated) in <t> s, <bones> bones, <dummies> dummies, <skinned> skinned
 [Blender->Max Bridge]   read+parse JSON <t> s, FBX <t> s, apply <t> s, bones/skin <t> s
+[Blender->Max Bridge]   FBX: units <t> s, replace (rename <n> old) <t> s, FBX import (<n> nodes) <t> s, rescale <t> s, delete old <t> s
+[Blender->Max Bridge]   apply: unit factor + size check <t> s, bone dummies <t> s, objects <t> s
+[Blender->Max Bridge]   apply objects: transforms <t> s, rotation/scale keys <t> s, location keys <t> s, layers <t> s
+[Blender->Max Bridge]   bones/skin: Skin <t> s, dummy keys + layers <t> s, select + redraw <t> s
 ```
+
+One *Skin* line per skinned mesh (3.0.1). *node:, checked* means the weights were set from the Create panel and read back equal to Blender's; *Modify panel* means the script fell back to the 3.0 way, and the line before it says why. The step lines after *Done* (3.0.1) show where an import spends its time.
 
 Running the script again while it is listening replaces the old listener cleanly, and listening continues.
 
@@ -439,7 +446,7 @@ While 3ds Max imports, its timer is paused, so the heartbeat pauses too. Blender
    - layers.
 
    Undo, Auto Key and viewport redraw are off during this step.
-8. **Adds the Skin modifiers** and writes the weights.
+8. **Adds the Skin modifiers** and writes the weights. Since 3.0.1 the weights go in from the Create panel with `skinOps … node:` and scene redraw off, so 3ds Max does not refresh the Modify panel and the viewports after every vertex; they are then read back and compared with Blender's, and the 3.0 way (Modify panel) is the fallback.
 9. **Animates the dummies:** pose values first, then keys (exact bones: on their zero layers). Then puts the dummies and bones on their layers.
 10. **Selects the result and writes `result.json`** for Blender.
 
@@ -1013,7 +1020,7 @@ See [Limits (3ds Max → Blender)](#limits-3ds-max--blender).
 | Objects named `…__BlenderBridgeOld` in the scene | An import stopped after *Replace* had renamed them. Script 2.5.1 restores their names at the next send (or when an import fails); names already taken are reported |
 | *N object(s) not found in the scene* | Objects were renamed or not imported. Re-send with *Replace* on |
 | *Skin has N vertices, Blender M* | A modifier changed the vertex count after the export. Apply it in Blender, or move it before the Armature modifier |
-| Skin step errors | Make sure the command panel is open. The script switches it to *Modify* while skinning |
+| Skin step errors | Make sure the command panel is open. The script switches it to *Modify* to set each Skin up, and to *Create* while it sets the weights (3.0.1) |
 | *Scene restore problems* / *objects moved by up to …* in Blender | Rare (for example, a locked or linked object). Undo once in Blender, then report the message in an issue |
 | Autostart still loads an old script | Run the new script once. The autostart file is re-pointed automatically |
 | *…: rotation is keyed on only some axes in Blender…* | Key all three rotation channels of that object in Blender (*I → Rotation*) and send again |
@@ -1022,6 +1029,8 @@ See [Limits (3ds Max → Blender)](#limits-3ds-max--blender).
 | *Send to Blender* cannot write the `.bin` after a cancelled export | Press **Reset** in the 3ds Max window: it closes the file |
 | *Nothing sent from 3ds Max yet* in Blender | *Send to Blender* in 3ds Max first, with the same bridge folder on both sides (Blender: add-on preferences; 3ds Max: *Bridge folder*) |
 | A second *Max -> Blender* tab in Blender | The old *3ds Max -> Blender Bridge* add-on is still on: remove it in *Preferences → Add-ons* (3.0 switches it off when it starts) |
+| *Syntax error: at <, expected <factor>* when running `BlenderMaxBridge.ms` (its line shows `<!DOCTYPE html>`), or a *SyntaxError* when installing the add-on | The file is GitHub's web page, not the script: it was saved with *Save link as…* from the repository's file list. Download it again from the [latest release](https://github.com/IuriiKruglov/Blender-3DsMax-Bridge-Advanced/releases/latest) |
+| A download fails with *Unknown server error* (Chrome) or *429 Too Many Requests* | GitHub refused the download, usually because of its limits for visitors who aren't signed in. Sign in to GitHub and try again, or get the files from [Gumroad](https://tricky3d.gumroad.com/l/Blender-3DsMax-Bridge-Advanced) |
 
 ---
 
@@ -1043,6 +1052,7 @@ The file names stay the same from version to version, so each update replaces th
 
 | Version | Changes |
 |---|---|
+| **3.0.1** | 3ds Max script only (the Blender add-on stays 3.0). **Skin weights are set from the Create panel** with `skinOps` and `node:`, with scene redraw off, instead of in the Modify panel with redraw on; they are read back and compared with Blender's, and if that fails or differs, they are set the 3.0 way. The import also clears the selection and switches to the Create panel before *Replace* and the FBX import. **Step times** in the MAXScript Listener: scene units, *Replace*, FBX import, rescale, delete, size check, bone dummies, each Skin, dummy keys. The README's download links now go straight to the files of the latest release |
 | **3.0** | **Blender <-> 3Ds Max Bridge Advanced:** the two one-way tools in one add-on and one script, with one bridge folder (*Send to Blender* now writes into `<bridge folder>\FromMax`). The Blender add-on replaces *Blender -> 3ds Max Bridge* 2.5 (same file) and switches *3ds Max -> Blender Bridge* 0.9 off; the 3ds Max script replaces `BlenderMaxBridge.ms` 2.5.1 and `MaxToBlenderBridge_v0.7.1.ms`, in one window. **Reset** in both apps. A job that crashes in 3ds Max outside the import is answered at once. Everything else works as in 2.5.1 / 0.9: the same JSON (version 5) and job files towards 3ds Max, the same files (format version 3) towards Blender, the same results |
 
 ### Blender → 3ds Max Bridge (published as [BlenderTo3DsMax](https://github.com/IuriiKruglov/BlenderTo3DsMax))
