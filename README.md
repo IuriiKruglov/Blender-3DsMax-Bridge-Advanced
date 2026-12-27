@@ -92,7 +92,7 @@ sequenceDiagram
     Note over M: Read nodes, layers, meshes (as 3ds Max shows them),<br/>normals, materials, Skin, keys,<br/>and the values to check against
     M->>F: <scene>.json + .bin + .log, latest.json
     B->>F: Import latest from 3ds Max
-    Note over B: Build objects, collections, meshes,<br/>armatures, keys; check world matrices,<br/>boxes and skinned meshes against 3ds Max
+    Note over B: Build objects, collections, meshes,<br/>armatures, keys - check world matrices,<br/>boxes and skinned meshes against 3ds Max
 ```
 
 Your Blender scene is left exactly as it was when you send it: everything the export changes is put back, and the add-on verifies it afterwards.
